@@ -6,10 +6,11 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseCmudict, parseFrequencies } from "./parse-sources.js";
-import { levenshtein } from "../src/engine/levenshtein.js";
+import { phoneticDistance } from "./phonetic-distance.js";
 
-const MAX_PER_WORD = 24; // cap list size so tier-2/3 groups don't bloat the JSON
-const COMMON_WORD_LIMIT = 30000; // only run fuzzy tiers between the top-N freq words
+const MAX_PER_WORD = 24;
+const COMMON_WORD_LIMIT = 30000;
+const MAX_PHONETIC_DISTANCE = 1.25;
 
 const stripStress = (phonemes) => phonemes.map((p) => p.replace(/\d/g, ""));
 const isBadCandidate = (word) => word.length === 1 || /^\d+$/.test(word);
@@ -21,10 +22,8 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	const vocabulary = {};
 	for (const w of words) vocabulary[w] = freq.get(w) || 0;
 
-	// --- common-word set: top N CMUdict words by frequency, used to gate fuzzy
-	// tiers 2/3. Sourced from `words` (CMUdict) so corpus-only tokens (proper
-	// nouns, misspellings) don't take slots. Deterministic tie-break (frequency
-	// desc, then word asc) so the build is reproducible. freq 0 = never common.
+	// --- common-word set: top N CMUdict words by frequency, used to gate
+	// sound-alike scoring. Deterministic tie-break. freq 0 = never common. ---
 	const commonWords = new Set(
 		words
 			.filter((w) => (freq.get(w) || 0) > 0)
@@ -32,17 +31,12 @@ export function buildHomophones(pronunciations, freq, overrides) {
 			.slice(0, COMMON_WORD_LIMIT),
 	);
 
-	// --- index by exact key (stress kept) and loose key (stress stripped) ---
-	const exact = new Map(); // key -> Set(words)
-	const loose = new Map(); // key -> Set(words)
-	const looseSeqs = new Map(); // word -> Array<loose phoneme array>
+	// --- index by loose key (stress stripped) and collect loose seqs per word ---
+	const loose = new Map(); // stripped key -> Set(words)
+	const looseSeqs = new Map(); // word -> Array<stripped phoneme array>
 	for (const w of words) {
 		const seqs = [];
 		for (const phonemes of pronunciations.get(w)) {
-			const ek = phonemes.join(" ");
-			if (!exact.has(ek)) exact.set(ek, new Set());
-			exact.get(ek).add(w);
-
 			const loosePhon = stripStress(phonemes);
 			const lk = loosePhon.join(" ");
 			if (!loose.has(lk)) loose.set(lk, new Set());
@@ -52,30 +46,30 @@ export function buildHomophones(pronunciations, freq, overrides) {
 		looseSeqs.set(w, seqs);
 	}
 
-	// candidateMap: word -> Map(candidateWord -> lowest tier seen)
+	// candidateMap: word -> Map(candidateWord -> lowest phonetic distance seen)
 	const candidateMap = new Map();
-	const add = (word, cand, tier) => {
+	const add = (word, cand, d) => {
 		if (word === cand) return;
 		if (isBadCandidate(cand)) return;
 		if (!candidateMap.has(word)) candidateMap.set(word, new Map());
 		const m = candidateMap.get(word);
-		if (!m.has(cand) || tier < m.get(cand)) m.set(cand, tier);
+		if (!m.has(cand) || d < m.get(cand)) m.set(cand, d);
 	};
 
-	// Tier 0 + Tier 1 straight from the group indexes.
-	for (const set of exact.values()) {
-		for (const a of set) for (const b of set) add(a, b, 0);
-	}
+	// True homophones (d == 0): words sharing an identical stress-stripped
+	// pronunciation. Ungated — included for ALL words regardless of frequency.
 	for (const set of loose.values()) {
-		for (const a of set) for (const b of set) add(a, b, 1);
+		for (const a of set) {
+			for (const b of set) {
+				if (a !== b) add(a, b, 0);
+			}
+		}
 	}
 
-	// Tier 2/3: near matches via a SymSpell-style delete index on loose
-	// sequences. Two sequences within edit distance D share a deletion variant;
-	// we gather candidates from shared variants then confirm with real
-	// Levenshtein distance (==1 -> tier 2, ==2 -> tier 3). Building deletes once
-	// avoids the O(n^2) all-pairs comparison over ~134k words.
-	// The delete index is built only for commonWords to keep memory and time down.
+	// Sound-alikes (0 < d <= MAX_PHONETIC_DISTANCE): only between common words.
+	// A SymSpell-style delete index cheaply seeds candidate pairs; phoneticDistance
+	// then scores and filters them. Building deletes over commonWords only keeps
+	// memory and build time manageable.
 	const deleteIndex = new Map(); // variant string -> Set(words)
 	const deletesUpTo2 = (seq) => {
 		const out = new Set([seq.join(" ")]);
@@ -88,8 +82,9 @@ export function buildHomophones(pronunciations, freq, overrides) {
 		}
 		return out;
 	};
+
 	for (const w of words) {
-		if (!commonWords.has(w)) continue; // gate: only index common words
+		if (!commonWords.has(w)) continue;
 		for (const seq of looseSeqs.get(w)) {
 			for (const v of deletesUpTo2(seq)) {
 				if (!deleteIndex.has(v)) deleteIndex.set(v, new Set());
@@ -97,8 +92,9 @@ export function buildHomophones(pronunciations, freq, overrides) {
 			}
 		}
 	}
+
 	for (const w of words) {
-		if (!commonWords.has(w)) continue; // gate: skip uncommon source words
+		if (!commonWords.has(w)) continue;
 		const neighbors = new Set();
 		for (const seq of looseSeqs.get(w)) {
 			for (const v of deletesUpTo2(seq)) {
@@ -108,37 +104,39 @@ export function buildHomophones(pronunciations, freq, overrides) {
 		}
 		for (const other of neighbors) {
 			if (other === w) continue;
-			if (!commonWords.has(other)) continue; // gate: skip uncommon candidates
-			// best (smallest) distance across pronunciation pairs
+			if (!commonWords.has(other)) continue;
+			// Compute the minimum phoneticDistance across all pronunciation-pair combos.
 			let best = Infinity;
 			for (const a of looseSeqs.get(w)) {
 				for (const b of looseSeqs.get(other)) {
-					best = Math.min(best, levenshtein(a, b));
+					const d = phoneticDistance(a, b);
+					if (d < best) best = d;
 				}
 			}
-			if (best === 1) add(w, other, 2);
-			else if (best === 2) add(w, other, 3);
+			// True homophones (d == 0) are already covered by the loose-group loop
+			// above. Add only sound-alikes here.
+			if (best > 0 && best <= MAX_PHONETIC_DISTANCE) add(w, other, best);
 		}
 	}
 
 	// --- apply overrides ---
+	// Forced words are added at distance 0 so they sort before sound-alikes.
 	for (const [word, subs] of Object.entries(overrides.force || {})) {
 		for (const s of subs) add(word, s, 0);
 	}
 	const blacklist = new Set(overrides.blacklist || []);
 
-	// --- materialize: sort by tier asc then frequency desc, cap, blacklist ---
+	// --- materialize: sort by distance asc then frequency desc, cap, blacklist ---
 	const homophones = {};
 	for (const [word, m] of candidateMap) {
 		if (blacklist.has(word)) {
 			homophones[word] = [];
 			continue;
 		}
-		const list = [...m.entries()]
-			.map(([w, t]) => ({ w, t }))
-			.sort((a, b) => a.t - b.t || (freq.get(b.w) || 0) - (freq.get(a.w) || 0))
-			.slice(0, MAX_PER_WORD);
-		homophones[word] = list;
+		homophones[word] = [...m.entries()]
+			.sort((a, b) => a[1] - b[1] || (freq.get(b[0]) || 0) - (freq.get(a[0]) || 0))
+			.slice(0, MAX_PER_WORD)
+			.map(([w]) => w);
 	}
 	for (const word of blacklist) homophones[word] = [];
 
@@ -163,7 +161,6 @@ async function main() {
 	console.log(`words: ${Object.keys(vocabulary).length}, with candidates: ${withCands}`);
 }
 
-// Only run the CLI when executed directly, not when imported by the test.
 if (process.argv[1] && process.argv[1].endsWith("build-dictionary.js")) {
 	main().catch((err) => {
 		console.error(err);
