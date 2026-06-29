@@ -3,8 +3,9 @@ import { buildHomophones } from "./build-dictionary.js";
 
 // Small fixture with explicit phoneme arrays and frequencies.
 // pin vs pen: phoneticDistance ≈ 0.5 (vowel swap, non-onset) → within 1.25 cutoff.
-// pun: freq 0 → not in commonWords → no sound-alikes.
+// pun: freq 0 → not in commonWords → no sound-alikes, not a candidate for others.
 // c: single letter → filtered as candidate.
+// baz/bazz: share pronunciation; bazz has freq 0 → not a candidate even at d=0.
 const pron = new Map([
 	["see", [["S", "IY1"]]],
 	["sea", [["S", "IY1"]]],
@@ -12,8 +13,10 @@ const pron = new Map([
 	["pin", [["P", "IH1", "N"]]],
 	["pen", [["P", "EH1", "N"]]], // phoneticDistance ≈ 0.5 from pin → sound-alike
 	["pun", [["P", "AH1", "N"]]], // freq 0 → NOT common → no fuzzy candidates
+	["baz", [["B", "AE1", "Z"]]],
+	["bazz", [["B", "AE1", "Z"]]], // same pronunciation as baz; freq 0 → not common
 ]);
-const freq = new Map([["see", 40], ["sea", 20], ["pin", 5], ["pen", 6]]);
+const freq = new Map([["see", 40], ["sea", 20], ["pin", 5], ["pen", 6], ["baz", 30]]);
 
 describe("buildHomophones", () => {
 	it("output is plain string arrays, not tier objects", () => {
@@ -49,6 +52,14 @@ describe("buildHomophones", () => {
 		expect(punCands.length).toBe(0);
 		// pun must not appear as a sound-alike candidate for common words either
 		expect((homophones.pin || []).includes("pun")).toBe(false);
+	});
+
+	it("excludes uncommon words as candidates even at distance 0 (true homophones)", () => {
+		const { homophones } = buildHomophones(pron, freq, { force: {}, blacklist: [] });
+		// bazz has freq 0 → not in commonWords → must not appear as a candidate for baz
+		expect((homophones.baz || []).includes("bazz")).toBe(false);
+		// baz IS common → bazz (uncommon source) can still list baz as its candidate
+		expect((homophones.bazz || []).includes("baz")).toBe(true);
 	});
 
 	it("includes every word in vocabulary with a frequency", () => {

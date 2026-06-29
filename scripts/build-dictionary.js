@@ -48,16 +48,17 @@ export function buildHomophones(pronunciations, freq, overrides) {
 
 	// candidateMap: word -> Map(candidateWord -> lowest phonetic distance seen)
 	const candidateMap = new Map();
-	const add = (word, cand, d) => {
+	const add = (word, cand, d, force = false) => {
 		if (word === cand) return;
 		if (isBadCandidate(cand)) return;
+		if (!force && !commonWords.has(cand)) return;
 		if (!candidateMap.has(word)) candidateMap.set(word, new Map());
 		const m = candidateMap.get(word);
 		if (!m.has(cand) || d < m.get(cand)) m.set(cand, d);
 	};
 
 	// True homophones (d == 0): words sharing an identical stress-stripped
-	// pronunciation. Ungated — included for ALL words regardless of frequency.
+	// pronunciation. Source word is unrestricted; candidate must be in commonWords.
 	for (const set of loose.values()) {
 		for (const a of set) {
 			for (const b of set) {
@@ -122,7 +123,7 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	// --- apply overrides ---
 	// Forced words are added at distance 0 so they sort before sound-alikes.
 	for (const [word, subs] of Object.entries(overrides.force || {})) {
-		for (const s of subs) add(word, s, 0);
+		for (const s of subs) add(word, s, 0, true);
 	}
 	const blacklist = new Set(overrides.blacklist || []);
 
