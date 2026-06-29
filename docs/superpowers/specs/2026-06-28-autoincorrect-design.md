@@ -74,12 +74,14 @@ autoincorrect/
 Order of stages:
 
 ```
-normalize (spell-fix) → tokenize → lookup → score → pick → case → reassemble
+tokenize → normalize → lookup → score → pick → case → reassemble
 ```
+
+Tokenize runs first on the whole input; normalize through case then run **per word token** during a single pass over the token stream (you need words before you can correct or swap them). The subsections below are grouped by logical role, starting with the per-word work.
 
 ### 1. Normalize (spell-fix)
 
-Runs first, per word token.
+Runs per word token, immediately after tokenization.
 
 1. If the word **is** in the known-word list (CMUdict's ~134k words), leave it alone — it is "correctly spelled."
 2. If **not**, generate edit-distance-1 candidates (insertions, deletions, transpositions, replacements); fall back to distance-2 if no distance-1 candidate is a known word. Keep only real known words and pick the **most frequent** one (frequency breaks ties, e.g. "teh" → "the", not "tea").

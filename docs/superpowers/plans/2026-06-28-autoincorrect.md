@@ -4,7 +4,7 @@
 
 **Goal:** Build a client-side web app that corrects misspellings and then deliberately swaps words for homophones to produce maximally funny, mangled text.
 
-**Architecture:** A pure, DOM-free engine runs a pipeline (`normalize → tokenize → lookup → score → pick → case → reassemble`) over homophone + vocabulary data generated at build time from CMUdict and a word-frequency corpus. A thin vanilla-JS UI fetches the data, calls the engine on input, and renders output with a chaos slider and reroll button.
+**Architecture:** A pure, DOM-free engine runs a pipeline (`tokenize → normalize → lookup → score → pick → case → reassemble`, where normalize–case run per word token after tokenization) over homophone + vocabulary data generated at build time from CMUdict and a word-frequency corpus. A thin vanilla-JS UI fetches the data, calls the engine on input, and renders output with a chaos slider and reroll button.
 
 **Tech Stack:** Vanilla JavaScript (ES modules), Vite (dev server + build), Vitest (tests), GitHub Pages (hosting). Build-time data from CMUdict and Norvig's `big.txt`.
 
