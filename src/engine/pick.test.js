@@ -40,4 +40,16 @@ describe("pick", () => {
 		// "eye" must dominate clearly — at least 3× more often than "ay"
 		expect(counts.eye).toBeGreaterThan(counts.ay * 3);
 	});
+	it("reroll variety: varying rerollSeed produces multiple distinct picks", () => {
+		// Before the mix32 fix, FNV-1a high bits barely changed when only the
+		// trailing rerollSeed field changed, so all 30 rerolls landed in the same
+		// weight bucket (e.g. "ai" every time). After the fix, at least 2 distinct
+		// results must appear across seeds 0..29.
+		const pool = ["eye", "ai", "ay", "aye"];
+		const picks = new Set();
+		for (let seed = 0; seed < 30; seed++) {
+			picks.add(pick({ word: "i", candidates: pool, occurrenceIndex: 0, rerollSeed: seed, topN: 5 }));
+		}
+		expect(picks.size).toBeGreaterThanOrEqual(2);
+	});
 });

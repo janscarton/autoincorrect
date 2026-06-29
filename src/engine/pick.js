@@ -1,5 +1,15 @@
 import { hash32 } from "./hash.js";
 
+// Murmur3-style 32-bit finalizer. FNV-1a does not avalanche its high bits when
+// only trailing bytes of the key change, so varying rerollSeed (the last field)
+// barely moves the high bits and rerolls land in the same weight bucket.
+// mix32 fully avalanches all bits before the range division, fixing this.
+function mix32(h) {
+	h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+	h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+	return (h ^ (h >>> 16)) >>> 0;
+}
+
 // Choose ONE substitute, deterministically but with variety across the doc.
 //
 // Why deterministic: pure randomness re-rolls every word on every keystroke
@@ -18,7 +28,7 @@ export function pick({ word, candidates, occurrenceIndex, rerollSeed, topN = 5, 
 	// rerolls/occurrences still surface variety. Deterministic via the stable hash.
 	const weights = pool.map((_, i) => Math.pow(decay, i));
 	const total = weights.reduce((a, b) => a + b, 0);
-	const r = (hash32(`${word}#${occurrenceIndex}#${rerollSeed}`) / 0x100000000) * total;
+	const r = (mix32(hash32(`${word}#${occurrenceIndex}#${rerollSeed}`)) / 0x100000000) * total;
 	let acc = 0;
 	for (let i = 0; i < pool.length; i++) {
 		acc += weights[i];
