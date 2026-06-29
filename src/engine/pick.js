@@ -10,13 +10,19 @@ import { hash32 } from "./hash.js";
 // reroll button bumps the seed. (Trade-off: inserting a word mid-text shifts
 // later occurrence indices, re-rolling some downstream picks — accepted; see
 // docs/decisions.md.)
-export function pick({ word, candidates, occurrenceIndex, rerollSeed, topN = 5 }) {
+export function pick({ word, candidates, occurrenceIndex, rerollSeed, topN = 5, decay = 0.4 }) {
 	if (!candidates || candidates.length === 0) return null;
-
-	// Candidates arrive best-first from the data; take the top slice so the
-	// random draw stays biased toward good swaps while still offering variety.
 	const pool = candidates.slice(0, topN);
-
-	const index = hash32(`${word}#${occurrenceIndex}#${rerollSeed}`) % pool.length;
-	return pool[index];
+	// Geometric weights favor better-ranked (earlier) candidates; decay tunes sharpness.
+	// Honors the build-time ranking so an obvious winner (I->Eye) dominates while
+	// rerolls/occurrences still surface variety. Deterministic via the stable hash.
+	const weights = pool.map((_, i) => Math.pow(decay, i));
+	const total = weights.reduce((a, b) => a + b, 0);
+	const r = (hash32(`${word}#${occurrenceIndex}#${rerollSeed}`) / 0x100000000) * total;
+	let acc = 0;
+	for (let i = 0; i < pool.length; i++) {
+		acc += weights[i];
+		if (r < acc) return pool[i];
+	}
+	return pool[pool.length - 1];
 }

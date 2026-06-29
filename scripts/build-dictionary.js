@@ -5,8 +5,15 @@
 // cached sources and writes public/data/*.json.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { createRequire } from "node:module";
 import { parseCmudict, parseFrequencies } from "./parse-sources.js";
 import { phoneticDistance } from "./phonetic-distance.js";
+
+// Build-time dev-dependency: ~275k lowercase English words.
+// Used to gate candidates (only real dictionary words are substituted in).
+// Never imported by src/ runtime — build-time only.
+const _require = createRequire(import.meta.url);
+const defaultEnglishWords = new Set(_require("an-array-of-english-words"));
 
 const MAX_PER_WORD = 24;
 const COMMON_WORD_LIMIT = 30000;
@@ -16,7 +23,7 @@ const MAX_PHONETIC_DISTANCE = 0;
 const stripStress = (phonemes) => phonemes.map((p) => p.replace(/\d/g, ""));
 const isBadCandidate = (word) => word.length === 1 || /^\d+$/.test(word);
 
-export function buildHomophones(pronunciations, freq, overrides) {
+export function buildHomophones(pronunciations, freq, overrides, englishWords = defaultEnglishWords) {
 	const words = [...pronunciations.keys()];
 
 	// --- vocabulary: every known word with a frequency (0 if unseen) ---
@@ -52,7 +59,7 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	const add = (word, cand, d, force = false) => {
 		if (word === cand) return;
 		if (isBadCandidate(cand)) return;
-		if (!force && !commonWords.has(cand)) return;
+		if (!force && !englishWords.has(cand)) return;
 		if (!candidateMap.has(word)) candidateMap.set(word, new Map());
 		const m = candidateMap.get(word);
 		if (!m.has(cand) || d < m.get(cand)) m.set(cand, d);
