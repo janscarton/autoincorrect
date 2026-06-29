@@ -11,7 +11,7 @@ import { applyCase } from "./case.js";
 // (original -> corrected -> substitute) so the UI can show tooltips and the
 // input textarea remains the untouched source of truth.
 export function transform(text, options) {
-	const { chaosLevel, rerollSeed = 0, data, topN = 5 } = options;
+	const { rerollSeed = 0, data, topN = 5 } = options;
 	const { homophones, vocab } = data;
 
 	// occurrenceIndex per corrected word drives picker variety across the doc.
@@ -31,7 +31,7 @@ export function transform(text, options) {
 		const occurrenceIndex = seen.get(corrected) ?? 0;
 		seen.set(corrected, occurrenceIndex + 1);
 
-		const candidates = lookup(corrected, chaosLevel, homophones);
+		const candidates = lookup(corrected, homophones);
 		const chosen = pick({ word: corrected, candidates, occurrenceIndex, rerollSeed, topN });
 
 		if (chosen === null) {
@@ -44,13 +44,11 @@ export function transform(text, options) {
 				original,
 				corrected,
 				substitute: null,
-				tier: null,
 				changed: wasCorrected,
 			};
 		}
 
 		incorrected++;
-		const tier = candidates.find((c) => c.w === chosen)?.t ?? null;
 		const finalText = applyCase(original, chosen);
 		return {
 			type: "word",
@@ -59,7 +57,6 @@ export function transform(text, options) {
 			original,
 			corrected,
 			substitute: chosen,
-			tier,
 			changed: true,
 		};
 	});

@@ -1,10 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { pick } from "./pick.js";
 
-const candidates = [
-	{ w: "too", t: 0 },
-	{ w: "two", t: 0 },
-];
+const candidates = ["too", "two"];
 
 describe("pick", () => {
 	it("returns null when there are no candidates", () => {
@@ -22,7 +19,7 @@ describe("pick", () => {
 		}
 		expect(picks.size).toBeGreaterThan(1);
 	});
-	it("always returns one of the candidate words", () => {
+	it("always returns one of the candidate strings", () => {
 		const p = pick({ word: "to", candidates, occurrenceIndex: 3, rerollSeed: 7, topN: 5 });
 		expect(["too", "two"]).toContain(p);
 	});

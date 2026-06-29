@@ -1,9 +1,7 @@
-// Pull the candidate list for a word and clamp it to the current chaos tier.
-// The generated data already excludes the word itself and any single-letter or
-// numeric candidates (that filtering happens once, at build time, so the
-// runtime path stays a cheap map read + filter on every keystroke).
-export function lookup(word, maxTier, homophones) {
-	const entries = homophones[word.toLowerCase()];
-	if (!entries) return [];
-	return entries.filter((c) => c.t <= maxTier);
+// Pull the candidate list for a word from the pre-ranked homophones map.
+// The generated data is already ordered best-first (closest-sounding then most
+// recognizable) and excludes the word itself and any single-letter or numeric
+// candidates (filtering happens once at build time).
+export function lookup(word, homophones) {
+	return homophones[word.toLowerCase()] || [];
 }

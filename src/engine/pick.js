@@ -1,5 +1,4 @@
 import { hash32 } from "./hash.js";
-import { score } from "./score.js";
 
 // Choose ONE substitute, deterministically but with variety across the doc.
 //
@@ -14,11 +13,10 @@ import { score } from "./score.js";
 export function pick({ word, candidates, occurrenceIndex, rerollSeed, topN = 5 }) {
 	if (!candidates || candidates.length === 0) return null;
 
-	// Rank by funniness, then keep only the funniest few so the random draw
-	// stays biased toward good swaps while still offering variety.
-	const ranked = [...candidates].sort((a, b) => score(word, b.w) - score(word, a.w));
-	const pool = ranked.slice(0, Math.min(topN, ranked.length));
+	// Candidates arrive best-first from the data; take the top slice so the
+	// random draw stays biased toward good swaps while still offering variety.
+	const pool = candidates.slice(0, topN);
 
 	const index = hash32(`${word}#${occurrenceIndex}#${rerollSeed}`) % pool.length;
-	return pool[index].w;
+	return pool[index];
 }
