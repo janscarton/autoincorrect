@@ -24,4 +24,10 @@ describe("tokenize", () => {
 	it("reassemble prefers out over text", () => {
 		expect(reassemble([{ text: "a", out: "b" }, { text: "!" }])).toBe("b!");
 	});
+	it("keeps a dangling apostrophe in an other token and round-trips", () => {
+		const text = "the 'best'";
+		expect(reassemble(tokenize(text))).toBe(text);
+		const tokens = tokenize("best'");
+		expect(tokens).toEqual([{ type: "word", text: "best" }, { type: "other", text: "'" }]);
+	});
 });
