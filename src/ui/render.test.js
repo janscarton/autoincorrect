@@ -18,9 +18,10 @@ describe("renderTokens", () => {
 });
 
 describe("formatStats", () => {
-	it("formats counts", () => {
-		expect(formatStats({ words: 37, incorrected: 21, typosFixed: 4 })).toBe(
-			"37 words · 21 incorrected · 4 typos fixed",
-		);
+	it("formats word and incorrected counts", () => {
+		expect(formatStats({ words: 37, incorrected: 21 })).toBe("37 words · 21 incorrected");
+	});
+	it("pluralizes a single word", () => {
+		expect(formatStats({ words: 1, incorrected: 1 })).toBe("1 word · 1 incorrected");
 	});
 });

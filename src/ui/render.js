@@ -27,5 +27,5 @@ export function renderTokens(tokens) {
 const plural = (n, s) => `${n} ${s}${n === 1 ? "" : "s"}`;
 
 export function formatStats(stats) {
-	return `${plural(stats.words, "word")} · ${stats.incorrected} incorrected · ${plural(stats.typosFixed, "typo")} fixed`;
+	return `${plural(stats.words, "word")} · ${stats.incorrected} incorrected`;
 }

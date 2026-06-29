@@ -29,8 +29,6 @@ function buildUI(root) {
 		<h1>autoincorrect</h1>
 		<div class="controls">
 			<button id="reroll" type="button">🎲 Reroll</button>
-			<button id="copy" type="button">Copy chaos</button>
-			<button id="copyOriginal" type="button">Copy original</button>
 		</div>
 		<div class="panels">
 			<textarea id="input" placeholder="${EXAMPLE}"></textarea>
@@ -42,8 +40,6 @@ function buildUI(root) {
 		input: root.querySelector("#input"),
 		output: root.querySelector("#output"),
 		reroll: root.querySelector("#reroll"),
-		copy: root.querySelector("#copy"),
-		copyOriginal: root.querySelector("#copyOriginal"),
 		stats: root.querySelector("#stats"),
 	};
 }
@@ -80,8 +76,6 @@ async function main() {
 		rerollSeed++;
 		run();
 	});
-	el.copy.addEventListener("click", () => navigator.clipboard.writeText(el.output.textContent));
-	el.copyOriginal.addEventListener("click", () => navigator.clipboard.writeText(el.input.value));
 
 	run();
 }
