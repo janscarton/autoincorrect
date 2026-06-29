@@ -10,7 +10,8 @@ import { phoneticDistance } from "./phonetic-distance.js";
 
 const MAX_PER_WORD = 24;
 const COMMON_WORD_LIMIT = 30000;
-const MAX_PHONETIC_DISTANCE = 1.25;
+// Set to 0 for exact homophones only; raise (e.g. to 1.0) to re-enable sound-alikes.
+const MAX_PHONETIC_DISTANCE = 0;
 
 const stripStress = (phonemes) => phonemes.map((p) => p.replace(/\d/g, ""));
 const isBadCandidate = (word) => word.length === 1 || /^\d+$/.test(word);
@@ -71,52 +72,55 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	// A SymSpell-style delete index cheaply seeds candidate pairs; phoneticDistance
 	// then scores and filters them. Building deletes over commonWords only keeps
 	// memory and build time manageable.
-	const deleteIndex = new Map(); // variant string -> Set(words)
-	const deletesUpTo2 = (seq) => {
-		const out = new Set([seq.join(" ")]);
-		for (let i = 0; i < seq.length; i++) {
-			const d1 = seq.slice(0, i).concat(seq.slice(i + 1));
-			out.add(d1.join(" "));
-			for (let j = 0; j < d1.length; j++) {
-				out.add(d1.slice(0, j).concat(d1.slice(j + 1)).join(" "));
-			}
-		}
-		return out;
-	};
-
-	for (const w of words) {
-		if (!commonWords.has(w)) continue;
-		for (const seq of looseSeqs.get(w)) {
-			for (const v of deletesUpTo2(seq)) {
-				if (!deleteIndex.has(v)) deleteIndex.set(v, new Set());
-				deleteIndex.get(v).add(w);
-			}
-		}
-	}
-
-	for (const w of words) {
-		if (!commonWords.has(w)) continue;
-		const neighbors = new Set();
-		for (const seq of looseSeqs.get(w)) {
-			for (const v of deletesUpTo2(seq)) {
-				const bucket = deleteIndex.get(v);
-				if (bucket) for (const other of bucket) neighbors.add(other);
-			}
-		}
-		for (const other of neighbors) {
-			if (other === w) continue;
-			if (!commonWords.has(other)) continue;
-			// Compute the minimum phoneticDistance across all pronunciation-pair combos.
-			let best = Infinity;
-			for (const a of looseSeqs.get(w)) {
-				for (const b of looseSeqs.get(other)) {
-					const d = phoneticDistance(a, b);
-					if (d < best) best = d;
+	// Skipped entirely when MAX_PHONETIC_DISTANCE == 0 (exact homophones only mode).
+	if (MAX_PHONETIC_DISTANCE > 0) {
+		const deleteIndex = new Map(); // variant string -> Set(words)
+		const deletesUpTo2 = (seq) => {
+			const out = new Set([seq.join(" ")]);
+			for (let i = 0; i < seq.length; i++) {
+				const d1 = seq.slice(0, i).concat(seq.slice(i + 1));
+				out.add(d1.join(" "));
+				for (let j = 0; j < d1.length; j++) {
+					out.add(d1.slice(0, j).concat(d1.slice(j + 1)).join(" "));
 				}
 			}
-			// True homophones (d == 0) are already covered by the loose-group loop
-			// above. Add only sound-alikes here.
-			if (best > 0 && best <= MAX_PHONETIC_DISTANCE) add(w, other, best);
+			return out;
+		};
+
+		for (const w of words) {
+			if (!commonWords.has(w)) continue;
+			for (const seq of looseSeqs.get(w)) {
+				for (const v of deletesUpTo2(seq)) {
+					if (!deleteIndex.has(v)) deleteIndex.set(v, new Set());
+					deleteIndex.get(v).add(w);
+				}
+			}
+		}
+
+		for (const w of words) {
+			if (!commonWords.has(w)) continue;
+			const neighbors = new Set();
+			for (const seq of looseSeqs.get(w)) {
+				for (const v of deletesUpTo2(seq)) {
+					const bucket = deleteIndex.get(v);
+					if (bucket) for (const other of bucket) neighbors.add(other);
+				}
+			}
+			for (const other of neighbors) {
+				if (other === w) continue;
+				if (!commonWords.has(other)) continue;
+				// Compute the minimum phoneticDistance across all pronunciation-pair combos.
+				let best = Infinity;
+				for (const a of looseSeqs.get(w)) {
+					for (const b of looseSeqs.get(other)) {
+						const d = phoneticDistance(a, b);
+						if (d < best) best = d;
+					}
+				}
+				// True homophones (d == 0) are already covered by the loose-group loop
+				// above. Add only sound-alikes here.
+				if (best > 0 && best <= MAX_PHONETIC_DISTANCE) add(w, other, best);
+			}
 		}
 	}
 

@@ -39,10 +39,10 @@ describe("buildHomophones", () => {
 		expect(homophones.see).not.toContain("c");
 	});
 
-	it("includes sound-alike pair within phonetic distance cutoff", () => {
+	it("excludes sound-alike pair when MAX_PHONETIC_DISTANCE == 0 (exact homophones only)", () => {
 		const { homophones } = buildHomophones(pron, freq, { force: {}, blacklist: [] });
-		// pin vs pen: vowel swap IH↔EH (non-onset) → distance ≈ 0.5 < 1.25
-		expect(homophones.pin).toContain("pen");
+		// pin vs pen: vowel swap IH↔EH (non-onset) → distance ≈ 0.5 — excluded because cutoff is 0
+		expect(homophones.pin || []).not.toContain("pen");
 	});
 
 	it("does not give sound-alike candidates to an uncommon (freq 0) word", () => {
@@ -82,7 +82,7 @@ describe("buildHomophones", () => {
 		const { homophones } = buildHomophones(pron, freq, { force: {}, blacklist: [] });
 		// see has one true homophone: sea. It should be first (and only) candidate.
 		expect(homophones.see[0]).toBe("sea");
-		// pin→pen and pen→pin should each appear
-		expect(homophones.pin[0]).toBe("pen");
+		// pin has no true homophones in the fixture; sound-alikes are disabled
+		expect(homophones.pin || []).toHaveLength(0);
 	});
 });
