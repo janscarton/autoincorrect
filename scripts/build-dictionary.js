@@ -21,16 +21,15 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	const vocabulary = {};
 	for (const w of words) vocabulary[w] = freq.get(w) || 0;
 
-	// --- common words: top COMMON_WORD_LIMIT by frequency (freq > 0) ---
-	// Tiers 2/3 are only generated between words that both appear in this set.
-	// Without the gate the tier-2/3 output is ~43 MB; the gate brings it to
-	// low single-digit MB while preserving all practically useful near-matches.
+	// --- common-word set: top N CMUdict words by frequency, used to gate fuzzy
+	// tiers 2/3. Sourced from `words` (CMUdict) so corpus-only tokens (proper
+	// nouns, misspellings) don't take slots. Deterministic tie-break (frequency
+	// desc, then word asc) so the build is reproducible. freq 0 = never common.
 	const commonWords = new Set(
-		[...freq.entries()]
-			.filter(([, f]) => f > 0)
-			.sort(([, a], [, b]) => b - a)
-			.slice(0, COMMON_WORD_LIMIT)
-			.map(([w]) => w),
+		words
+			.filter((w) => (freq.get(w) || 0) > 0)
+			.sort((a, b) => (freq.get(b) - freq.get(a)) || (a < b ? -1 : a > b ? 1 : 0))
+			.slice(0, COMMON_WORD_LIMIT),
 	);
 
 	// --- index by exact key (stress kept) and loose key (stress stripped) ---
