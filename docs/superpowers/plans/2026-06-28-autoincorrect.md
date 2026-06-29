@@ -18,6 +18,7 @@
 - **Conventional Commits**, imperative subject, no AI attribution (user global rule).
 - **Thorough docs + in-depth comments explaining _why_** are a first-class deliverable (per spec). Engine internals and the build script must carry reasoning comments.
 - **Chaos tiers:** `0 Exact`, `1 Loose`, `2 Near`, `3 Unhinged`. `chaosLevel` is the inclusive maximum tier.
+- **Fuzzy tiers (2/3) are frequency-gated** to the top `COMMON_WORD_LIMIT = 30000` words by frequency on both sides of a match (keeps the shipped JSON to low single-digit MB). Tiers 0/1 are never gated.
 - **Candidate object shape (in generated JSON):** `{ "w": <string lowercase>, "t": <tier int> }`.
 - **Vocabulary shape (in generated JSON):** `{ "<word lowercase>": <frequency int> }`.
 
@@ -1141,14 +1142,15 @@ git commit -m "feat: add data fetch and source parsers"
 - Produces exported pure function for testing:
   - `buildHomophones(pronunciations: Map<string,string[][]>, freq: Map<string,number>, overrides) → { homophones, vocabulary }`
     - `homophones`: `{ [word]: Array<{ w, t }> }`, candidates sorted by tier asc, each word excluded from its own list, **single-letter and pure-number candidates removed**, deduped to the lowest tier, capped at `MAX_PER_WORD = 24` (keeping the most frequent candidates for tiers 2–3).
+    - **Fuzzy tiers (2/3) are frequency-gated**: a near-homophone candidate is only generated when BOTH the source word and the candidate are among the `COMMON_WORD_LIMIT = 30000` most frequent words (frequency `> 0`). This keeps the JSON small (~43 MB → low single-digit MB) and the swaps recognizable. Tiers 0/1 (true homophones) are NOT gated — every word keeps its real homophones.
     - `vocabulary`: `{ [word]: freq }` for every CMUdict word (freq `0` if absent from the corpus) — this is the corrector's known-word list.
   - `overrides` shape: `{ "force": { "<word>": ["<sub>", ...] }, "blacklist": ["<word>", ...] }`. Forced subs are added at tier `0`; blacklisted words get an empty candidate list.
 
 **Tier rules:**
 - Tier 0 (Exact): identical full phoneme sequence (stress kept).
 - Tier 1 (Loose): identical phoneme sequence with stress digits stripped.
-- Tier 2 (Near): loose-sequence edit distance `=== 1`.
-- Tier 3 (Unhinged): loose-sequence edit distance `=== 2`.
+- Tier 2 (Near): loose-sequence edit distance `=== 1` — **only between common words** (both source and candidate in the top `COMMON_WORD_LIMIT` by frequency).
+- Tier 3 (Unhinged): loose-sequence edit distance `=== 2` — **only between common words** (same gate as Tier 2).
 
 - [ ] **Step 1: Create `data/overrides.json`**
 
@@ -1171,7 +1173,10 @@ const pron = new Map([
 	["c", [["S", "IY1"]]], // single letter -> must be filtered as a candidate
 	["pin", [["P", "IH1", "N"]]],
 	["pen", [["P", "EH1", "N"]]], // near (one phoneme differs) -> tier 2 vs pin
+	["pun", [["P", "AH1", "N"]]], // near to pin/pen, but freq 0 -> NOT common -> no fuzzy
 ]);
+// pin/pen are common (freq > 0). pun has freq 0, so it is NOT in commonWords and
+// must receive no fuzzy (tier 2/3) candidates, even though it is phonetically near.
 const freq = new Map([["see", 40], ["sea", 20], ["pin", 5], ["pen", 6]]);
 
 describe("buildHomophones", () => {
@@ -1187,6 +1192,14 @@ describe("buildHomophones", () => {
 	it("assigns near-homophones to tier 2", () => {
 		const { homophones } = buildHomophones(pron, freq, { force: {}, blacklist: [] });
 		expect(homophones.pin).toContainEqual({ w: "pen", t: 2 });
+	});
+	it("does not give fuzzy (tier 2/3) candidates to an uncommon (freq 0) word", () => {
+		const { homophones } = buildHomophones(pron, freq, { force: {}, blacklist: [] });
+		// "pun" is phonetically near pin/pen but has freq 0, so the gate excludes it.
+		const punCands = homophones.pun || [];
+		expect(punCands.every((c) => c.t < 2)).toBe(true);
+		// And it must not appear as a fuzzy candidate of a common word either.
+		expect(homophones.pin.find((c) => c.w === "pun")).toBeUndefined();
 	});
 	it("includes every word in vocabulary with a frequency", () => {
 		const { vocabulary } = buildHomophones(pron, freq, { force: {}, blacklist: [] });
@@ -1225,6 +1238,16 @@ import { levenshtein } from "../src/engine/levenshtein.js";
 
 const MAX_PER_WORD = 24; // cap list size so tier-2/3 groups don't bloat the JSON
 
+// Fuzzy tiers (2/3) are generated ONLY between the most frequent words. Without
+// this gate, edit-distance-2 in phoneme space matches almost every word in
+// CMUdict and the output JSON balloons to ~43 MB — too heavy for the browser to
+// fetch and JSON.parse. Restricting both sides of a near-match to common words
+// keeps the file small AND makes the chaos funnier: swaps land on words a reader
+// recognizes instead of obscure dictionary entries. Tiers 0/1 (true homophones)
+// are NOT gated — those groups are tiny, so every word keeps its real
+// homophones. See docs/decisions.md.
+const COMMON_WORD_LIMIT = 30000;
+
 const stripStress = (phonemes) => phonemes.map((p) => p.replace(/\d/g, ""));
 const isBadCandidate = (word) => word.length === 1 || /^\d+$/.test(word);
 
@@ -1234,6 +1257,16 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	// --- vocabulary: every known word with a frequency (0 if unseen) ---
 	const vocabulary = {};
 	for (const w of words) vocabulary[w] = freq.get(w) || 0;
+
+	// --- common-word set: top N by frequency, used to gate fuzzy tiers 2/3.
+	// Deterministic tie-break (frequency desc, then word asc) so the build is
+	// reproducible. Words unseen in the corpus (freq 0) are never "common".
+	const commonWords = new Set(
+		words
+			.filter((w) => (freq.get(w) || 0) > 0)
+			.sort((a, b) => (freq.get(b) - freq.get(a)) || (a < b ? -1 : a > b ? 1 : 0))
+			.slice(0, COMMON_WORD_LIMIT),
+	);
 
 	// --- index by exact key (stress kept) and loose key (stress stripped) ---
 	const exact = new Map(); // key -> Set(words)
@@ -1277,8 +1310,10 @@ export function buildHomophones(pronunciations, freq, overrides) {
 	// sequences. Two sequences within edit distance D share a deletion variant;
 	// we gather candidates from shared variants then confirm with real
 	// Levenshtein distance (==1 -> tier 2, ==2 -> tier 3). Building deletes once
-	// avoids the O(n^2) all-pairs comparison over ~134k words.
-	const deleteIndex = new Map(); // variant string -> Set(words)
+	// avoids the O(n^2) all-pairs comparison. Restricted to commonWords on BOTH
+	// sides: the index only holds common words (so every neighbor is common too)
+	// and we only iterate common words as sources. This is the size gate.
+	const deleteIndex = new Map(); // variant string -> Set(common words)
 	const deletesUpTo2 = (seq) => {
 		const out = new Set([seq.join(" ")]);
 		for (let i = 0; i < seq.length; i++) {
@@ -1290,7 +1325,7 @@ export function buildHomophones(pronunciations, freq, overrides) {
 		}
 		return out;
 	};
-	for (const w of words) {
+	for (const w of commonWords) {
 		for (const seq of looseSeqs.get(w)) {
 			for (const v of deletesUpTo2(seq)) {
 				if (!deleteIndex.has(v)) deleteIndex.set(v, new Set());
@@ -1298,7 +1333,7 @@ export function buildHomophones(pronunciations, freq, overrides) {
 			}
 		}
 	}
-	for (const w of words) {
+	for (const w of commonWords) {
 		const neighbors = new Set();
 		for (const seq of looseSeqs.get(w)) {
 			for (const v of deletesUpTo2(seq)) {
@@ -1378,7 +1413,7 @@ Expected: PASS.
 - [ ] **Step 6: Generate the real data (requires Task 10 fetch to have run)**
 
 Run: `npm run data:build`
-Expected: writes `public/data/homophones.json` + `public/data/vocabulary.json`; prints word counts. Spot-check: open `homophones.json` and confirm `"to"` lists `"too"`/`"two"` and contains no single-letter candidates.
+Expected: writes `public/data/homophones.json` + `public/data/vocabulary.json`; prints word counts. **Report the byte size of `homophones.json`** — with the fuzzy-tier frequency gate (`COMMON_WORD_LIMIT = 30000`) it should be low single-digit MB, not tens of MB. If it exceeds ~8 MB, lower `COMMON_WORD_LIMIT` (e.g. to 20000) and rebuild; report the final value used. Spot-check: `"to"` lists `"too"`/`"two"`; `"see"` lists `"sea"`; no single-letter candidates; a common word (e.g. `"pin"`/`"pen"`) has at least one tier-2 candidate (confirms fuzzy tiers still work after gating).
 
 - [ ] **Step 7: Commit (including generated data)**
 
@@ -1697,7 +1732,7 @@ git commit -m "feat: wire interactive UI with chaos slider and reroll"
 **Interfaces:**
 - No code. Deliverable is the doc set required by the spec.
 
-- [ ] **Step 1: Write `docs/decisions.md`** — copy the "Decisions & Reasoning" section from `docs/superpowers/specs/2026-06-28-autoincorrect-design.md` and expand each with the trade-off as implemented (CMUdict+overrides, chaos slider, occurrence-indexed picker, no letters/numbers, hand-rolled Norvig, v1 scorer, vanilla+Vite, plus the build-time `MAX_PER_WORD` cap and the SymSpell delete-index choice for tiers 2/3).
+- [ ] **Step 1: Write `docs/decisions.md`** — copy the "Decisions & Reasoning" section from `docs/superpowers/specs/2026-06-28-autoincorrect-design.md` and expand each with the trade-off as implemented (CMUdict+overrides, chaos slider, occurrence-indexed picker, no letters/numbers, hand-rolled Norvig, v1 scorer, vanilla+Vite, plus the build-time `MAX_PER_WORD` cap and the SymSpell delete-index choice for tiers 2/3). Include the **frequency-gating of fuzzy tiers** decision: ungated, edit-distance-2 phoneme matching produced a 43 MB JSON (too heavy for the browser to fetch/parse); gating tiers 2/3 to the top `COMMON_WORD_LIMIT` words by frequency cut it to low single-digit MB and made swaps funnier (recognizable words), while tiers 0/1 stay ungated so every word keeps its true homophones. The app stays 100% client-side; because gating shrank the JSON, it is now small enough to deliver compressed from either GitHub Pages (auto gzip) or a self-hosted nginx vhost (`brotli_static`) — the deploy target is decided at Task 15.
 
 - [ ] **Step 2: Write `docs/architecture.md`** — the two layers + build pipeline, the engine pipeline order with one paragraph per stage, the data-as-source-of-truth principle, and a pointer to each `src/engine/*` file.
 

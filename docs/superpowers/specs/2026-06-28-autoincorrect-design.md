@@ -183,6 +183,7 @@ Documentation is a first-class deliverable.
 - **Hand-rolled Norvig corrector** over a library (Typo.js/nspell) — avoids shipping a duplicate Hunspell dictionary to the browser, keeps one source of truth shared with the incorrector, and is tuned for our low-stakes goal (make a typo eligible for chaos, not be correct). Library remains a clean fallback behind the `normalize()` interface.
 - **v1 funniness scorer = spelling divergence only** — keeps the hard part small; the top-N picker tolerates a rough ranking; multi-signal scoring deferred until proven necessary.
 - **Vanilla JS + Vite, client-side** — smallest bundle, no framework noise, free static hosting.
+- **Frequency-gated fuzzy tiers** — generating tiers 2/3 (near/unhinged) across all ~134k CMUdict words produced a 43 MB JSON, far too heavy for the browser to fetch and `JSON.parse`. We gate fuzzy tiers to matches between the top ~30k words by frequency (both sides); tiers 0/1 (true homophones) stay ungated. This cut the file to low single-digit MB and made swaps funnier (recognizable words instead of obscure ones). The app stays 100% client-side; the small JSON ships compressed (GitHub Pages gzip or self-hosted nginx `brotli_static`).
 
 ## Build Order (high level)
 
