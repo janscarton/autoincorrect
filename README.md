@@ -19,7 +19,7 @@ The data fetch and build steps are one-time (unless you want to regenerate). The
 
 ## How it works
 
-A pure engine (`src/engine/`) runs a six-stage pipeline — `tokenize → normalize → lookup → pick → case → reassemble` — over homophone data generated at build time from CMUdict and a word-frequency corpus. The engine substitutes _exact homophones_ only: words whose pronunciation is identical after stress stripping, such as _there/their/they're_, _you/yew/ewe_, and _I/eye_. Candidates are ranked best-first in the data file so the most recognizable sound-alike wins most of the time; a reroll button reshuffles picks across the document. The app is 100% client-side with no backend and targets GitHub Pages for hosting. `homophones.json` is approximately 262 KB.
+A pure engine (`src/engine/`) runs a six-stage pipeline — `tokenize → normalize → lookup → pick → case → reassemble` — over homophone data generated at build time from CMUdict and a word-frequency corpus. The engine substitutes _exact homophones_ only: words whose pronunciation is identical after stress stripping, such as _there/their_, _you/yew/ewe_, _to/two/too_, and _I/eye_. Candidates are ranked best-first in the data file so the most recognizable sound-alike wins most of the time; a reroll button reshuffles picks across the document. The app is 100% client-side with no backend and targets GitHub Pages for hosting. `homophones.json` is approximately 262 KB.
 
 ## npm scripts
 

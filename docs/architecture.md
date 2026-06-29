@@ -55,8 +55,7 @@ The input textarea is never mutated. All output is derived from it: pressing Rer
 | `src/engine/lookup.js`           | Pre-ranked candidate lookup                     |
 | `src/engine/pick.js`             | Deterministic rank-weighted pick                |
 | `src/engine/case.js`             | Reapply original capitalization                 |
-| `src/engine/hash.js`             | Stable 32-bit FNV-1a hash                       |
-| `src/engine/levenshtein.js`      | Edit-distance helper (strings or arrays)        |
+| `src/engine/hash.js`             | Stable 32-bit FNV-1a hash + mix32 finalizer     |
 | `src/ui/main.js`                 | Fetch data, wire events, debounce, re-render    |
 | `src/ui/render.js`               | Tokens → DOM spans + stats                      |
 | `src/ui/styles.css`              | Layout and highlight styles                     |
