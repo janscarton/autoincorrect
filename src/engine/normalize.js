@@ -33,16 +33,22 @@ function known(words, vocab) {
 
 export function normalize(word, vocab) {
 	const lower = word.toLowerCase();
-	if (lower in vocab) return { corrected: lower, wasCorrected: false };
+	// Treat typographic apostrophes (’ U+2019, ʼ U+02BC) as the straight ASCII '
+	// so curly contractions like "it’s"/"don’t" match the vocabulary (CMUdict uses
+	// '). Otherwise they look like misspellings and get "corrected" (it’s -> its,
+	// don’t -> donut). When the word is left unchanged, transform keeps the
+	// original text, so the user's curly apostrophe is preserved on screen.
+	const norm = lower.replace(/[’ʼ]/g, "'");
+	if (norm in vocab) return { corrected: norm, wasCorrected: false };
 
 	// Try edit distance 1 first; only pay for distance 2 if nothing closer hits.
-	let candidates = known(edits1(lower), vocab);
+	let candidates = known(edits1(norm), vocab);
 	if (candidates.length === 0) {
 		const far = new Set();
-		for (const e1 of edits1(lower)) for (const e2 of edits1(e1)) far.add(e2);
+		for (const e1 of edits1(norm)) for (const e2 of edits1(e1)) far.add(e2);
 		candidates = known(far, vocab);
 	}
-	if (candidates.length === 0) return { corrected: lower, wasCorrected: false };
+	if (candidates.length === 0) return { corrected: norm, wasCorrected: false };
 
 	// Pick the most frequent real word; frequency is what makes "teh"->"the".
 	let best = candidates[0];

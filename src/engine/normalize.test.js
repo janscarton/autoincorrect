@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { normalize } from "./normalize.js";
 
-const vocab = { the: 100, tea: 5, see: 40, sea: 20, hole: 8, whole: 9 };
+const vocab = { the: 100, tea: 5, see: 40, sea: 20, hole: 8, whole: 9, "it's": 50, "don't": 30 };
 
 describe("normalize", () => {
 	it("leaves a known word unchanged", () => {
@@ -16,5 +16,11 @@ describe("normalize", () => {
 	});
 	it("passes through when no real-word candidate exists", () => {
 		expect(normalize("xqzptv", vocab)).toEqual({ corrected: "xqzptv", wasCorrected: false });
+	});
+	it("treats a curly apostrophe as straight so contractions are recognized", () => {
+		// "it’s"/"don’t" with U+2019 must match the straight-apostrophe vocab entry
+		// and be left unchanged — not "corrected" into its/donut.
+		expect(normalize("It’s", vocab)).toEqual({ corrected: "it's", wasCorrected: false });
+		expect(normalize("don’t", vocab)).toEqual({ corrected: "don't", wasCorrected: false });
 	});
 });

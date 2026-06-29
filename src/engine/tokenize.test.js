@@ -18,6 +18,12 @@ describe("tokenize", () => {
 		const tokens = tokenize("don't");
 		expect(tokens).toEqual([{ type: "word", text: "don't" }]);
 	});
+	it("keeps a curly/typographic apostrophe inside words (smart quotes)", () => {
+		// U+2019 (’) is what iOS/macOS auto-insert; it must not split the contraction.
+		expect(tokenize("It’s")).toEqual([{ type: "word", text: "It’s" }]);
+		expect(tokenize("don’t")).toEqual([{ type: "word", text: "don’t" }]);
+		expect(reassemble(tokenize("It’s a test."))).toBe("It’s a test.");
+	});
 	it("handles empty string", () => {
 		expect(tokenize("")).toEqual([]);
 	});
