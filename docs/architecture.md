@@ -22,11 +22,11 @@ The input textarea is never mutated. All chaos is derived from it: changing the 
 
 ## Engine pipeline
 
-The seven stages run in this order: `normalize → tokenize → lookup → score → pick → case → reassemble`.
+The seven stages run in this order: `tokenize → normalize → lookup → score → pick → case → reassemble`. Normalize through case run per word token during a single pass over the token stream; non-word tokens (whitespace, punctuation, numbers) pass through untouched.
 
-**Normalize** (`src/engine/normalize.js`) runs a Norvig-style spell corrector over each word before any phonetic work. If the word is already in the known-word list it passes through unchanged. If not, the corrector generates edit-distance-1 candidates (falling back to distance 2) and picks the most frequent real word. Correcting a typo makes it eligible for homophone substitution downstream; if no plausible candidate exists, the word passes through untouched.
+**Tokenize** (`src/engine/tokenize.js`) splits the full input into a stream of word and non-word tokens. Words are runs of ASCII letters with optional internal apostrophes (`don't`, `rock'n'roll`). Every character — whitespace, punctuation, numbers — lands in exactly one token, so joining `out ?? text` across the token stream reproduces the original input exactly.
 
-**Tokenize** (`src/engine/tokenize.js`) splits the full input into a stream of word and non-word tokens. Words are runs of ASCII letters with optional internal apostrophes (`don't`, `rock'n'roll`). Every character — whitespace, punctuation, numbers — lands in exactly one token, so reassembling `out ?? text` across the token stream reproduces the original input exactly.
+**Normalize** (`src/engine/normalize.js`) runs a Norvig-style spell corrector over each word token before any phonetic work. If the word is already in the known-word list it passes through unchanged. If not, the corrector generates edit-distance-1 candidates (falling back to distance 2) and picks the most frequent real word. Correcting a typo makes it eligible for homophone substitution downstream; if no plausible candidate exists, the word passes through untouched.
 
 **Lookup** (`src/engine/lookup.js`) takes the corrected, lowercased word and returns its homophone candidates at or below the current chaos tier. The data is pre-indexed at build time, so this stage is a map read plus a filter — no phonetic computation at runtime.
 
@@ -36,7 +36,7 @@ The seven stages run in this order: `normalize → tokenize → lookup → score
 
 **Case** (`src/engine/case.js`) reapplies the original word's capitalization pattern to the chosen substitute: all-caps stays all-caps, initial capital stays initial capital, and lowercase stays lowercase.
 
-**Reassemble** (`src/engine/transform.js`, using the `reassemble` helper from `tokenize.js`) stitches the token stream back into a string, splicing each substitute in place of its original and leaving every non-word token verbatim.
+**Reassemble** (`src/engine/tokenize.js`) stitches the token stream back into a string by joining each token's `out ?? text`. `transform()` itself returns `{ tokens, stats }` without calling `reassemble` — the UI renders the token list directly via `renderTokens`, and the `reassemble` helper is called by tests and other consumers that need a plain string.
 
 ## File map
 

@@ -19,7 +19,7 @@ The data fetch and build steps are one-time (unless you want to regenerate). The
 
 ## How it works
 
-A pure engine (`src/engine/`) runs a seven-stage pipeline — `normalize → tokenize → lookup → score → pick → case → reassemble` — over homophone data generated at build time from CMUdict and a word-frequency corpus. A thin vanilla-JS UI calls the engine on each input change and renders output with a chaos slider (Exact · Loose · Near · Unhinged) and a reroll button. The app is 100% client-side with no backend.
+A pure engine (`src/engine/`) runs a seven-stage pipeline — `tokenize → normalize → lookup → score → pick → case → reassemble` — over homophone data generated at build time from CMUdict and a word-frequency corpus. A thin vanilla-JS UI calls the engine on each input change and renders output with a chaos slider (Exact · Loose · Near · Unhinged) and a reroll button. The app is 100% client-side with no backend.
 
 ## npm scripts
 
