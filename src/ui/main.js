@@ -6,8 +6,6 @@ import "./styles.css";
 // /autoincorrect/data/... in production and /data/... in dev.
 const DATA_BASE = `${import.meta.env.BASE_URL}data`;
 
-const TIER_LABELS = ["Exact", "Loose", "Near", "Unhinged"];
-
 const EXAMPLE = "I want to see the whole team there.";
 
 function debounce(fn, ms) {
@@ -30,8 +28,6 @@ function buildUI(root) {
 	root.innerHTML = `
 		<h1>autoincorrect</h1>
 		<div class="controls">
-			<label>Chaos: <input id="chaos" type="range" min="0" max="3" step="1" value="3" /></label>
-			<span id="tier"></span>
 			<button id="reroll" type="button">🎲 Reroll</button>
 			<button id="copy" type="button">Copy chaos</button>
 			<button id="copyOriginal" type="button">Copy original</button>
@@ -45,8 +41,6 @@ function buildUI(root) {
 	return {
 		input: root.querySelector("#input"),
 		output: root.querySelector("#output"),
-		chaos: root.querySelector("#chaos"),
-		tier: root.querySelector("#tier"),
 		reroll: root.querySelector("#reroll"),
 		copy: root.querySelector("#copy"),
 		copyOriginal: root.querySelector("#copyOriginal"),
@@ -75,16 +69,13 @@ async function main() {
 
 	function run() {
 		const text = el.input.value;
-		const chaosLevel = Number(el.chaos.value);
-		el.tier.textContent = TIER_LABELS[chaosLevel];
-		const { tokens, stats } = transform(text, { chaosLevel, rerollSeed, data });
+		const { tokens, stats } = transform(text, { rerollSeed, data });
 		el.output.replaceChildren(renderTokens(tokens));
 		el.stats.textContent = formatStats(stats);
 	}
 
 	const debouncedRun = debounce(run, 120);
 	el.input.addEventListener("input", debouncedRun);
-	el.chaos.addEventListener("input", run);
 	el.reroll.addEventListener("click", () => {
 		rerollSeed++;
 		run();
@@ -92,7 +83,6 @@ async function main() {
 	el.copy.addEventListener("click", () => navigator.clipboard.writeText(el.output.textContent));
 	el.copyOriginal.addEventListener("click", () => navigator.clipboard.writeText(el.input.value));
 
-	el.tier.textContent = TIER_LABELS[Number(el.chaos.value)];
 	run();
 }
 

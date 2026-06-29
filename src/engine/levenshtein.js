@@ -1,7 +1,7 @@
 // Classic two-row dynamic-programming edit distance. Two rows instead of a
 // full matrix keeps memory O(min length) — enough here since we only need the
 // distance, not the alignment. Accepts strings or arrays so it can compare
-// both spellings (score.js) and phoneme sequences (build-dictionary.js).
+// phoneme sequences (build-dictionary.js) or any other sequence type.
 export function levenshtein(a, b) {
 	const m = a.length;
 	const n = b.length;
